@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>운빵 증가 게임</title>
+    <style>
+        /* === 모바일 기준 전체 축소 (JS와 충돌 없음: reel 높이 그대로) === */
+        @media (max-width: 480px){
+        .wrap{
+            padding: 16px 8px;
+            overflow: hidden;           /* 스케일로 생길 수 있는 넘침 방지 */
+            align-items: flex-start;    /* 상단부터 배치해서 보이는 영역 최적화 */
+        }
+        .card{
+            width: 560px;               /* 원래 기준폭 유지 */
+            transform: scale(0.80);     /* 전체 축소 */
+            transform-origin: top center;
+        }
+        .nav-prev, .nav-next{ bottom: 12px; }
+        }
+
+        @media (max-width: 390px){
+        .card{
+            width: 560px;
+            transform: scale(0.68);     /* 더 작게 */
+            transform-origin: top center;
+        }
+        .nav-prev, .nav-next{ bottom: 10px; }
+        }
+
+        @media (max-width: 360px){
+        .card{
+            width: 560px;
+            transform: scale(0.62);     /* 초소형 화면 대응 */
+            transform-origin: top center;
+        }
+        }
+
+        /* === 스킵 플래시 효과 === */
+        .card.flash-skip{ animation:whiteFlash 600ms ease-out 1 }
+        @keyframes whiteFlash{
+        0%{box-shadow:0 0 0 rgba(255,255,255,0)}
+        15%{box-shadow:0 0 0 6px rgba(255,255,255,.55),0 0 48px 16px rgba(255,255,255,.35)}
+        40%{box-shadow:0 0 0 4px rgba(255,255,255,.30),0 0 30px 8px rgba(255,255,255,.20)}
+        100%{box-shadow:0 0 0 rgba(0,0,0,0)}
+        }
+        .skip-flash{
+        position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none;
+        z-index:9999; animation:skipFlash 420ms ease-out 1;
+        }
+        @keyframes skipFlash{
+        0%{opacity:0} 10%{opacity:.9} 100%{opacity:0}
+        }
+        @keyframes jumpChar {
+            0%, 100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-8px);
+            }
+        }
+
+        .ending-sub.jump span {
+            display: inline-block;
+            animation: jumpChar 0.6s ease-in-out infinite;
+        }
+
+            .ending-sub.jump span:nth-child(odd) {
+                animation-delay: 0.2s;
+            }
+
+            .ending-sub.jump span:nth-child(even) {
+                animation-delay: 0.4s;
+            }
+
+        /* === 엔딩 화면 효과 === */
+        .ending-title {
+            animation: glowPulse 2.2s ease-in-out infinite; /* 계속 펄스/반짝 */
+            display: inline-block;
+        }
+
+        .ending-sub {
+            font-size: 0.55em;
+            opacity: 0.85;
+            display: inline-block;
+        }
+
+            .ending-sub.skip {
+                background-image: linear-gradient(90deg,#ff5b5b,#ffbe3d,#ffe84d,#64f38c,#47c2ff,#b084ff,#ff5bcb);
+                -webkit-background-clip: text;
+                background-clip: text;
+                -webkit-text-fill-color: transparent;
+                color: transparent;
+                animation: huerainbow 6s linear infinite; /* 무지개로 빛나게 */
+            }
+
+        :root {
+            --bg: #0f1220;
+            --ink: #e8ecff;
+            --ink-dim: #a8b0d9;
+            --accent: #7aa2ff;
+            --danger: #ff657a;
+            --ok: #7bffb0;
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            background: radial-gradient(80% 80% at 50% 0%, #131934 0%, var(--bg) 60%);
+            color: var(--ink);
+            font-family: system-ui,-apple-system,Segoe UI,Roboto,Apple SD Gothic Neo,"Noto Sans KR",Helvetica,Arial
+        }
+
+        .wrap {
+            min-height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 16px
+        }
+
+        .card {
+            width: min(560px,92vw);
+            background: linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01));
+            border: 1px solid rgba(255,255,255,.08);
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,.35);
+            padding: 28px 24px 60px;
+            position: relative;
+            overflow: hidden
+        }
+
+        .top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 10px
+        }
+
+        .stack {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+            min-width: 0
+        }
+
+            .stack.right {
+                align-items: flex-end
+            }
+
+        .stage-badge {
+            padding: 6px 10px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,.12);
+            background: rgba(122,162,255,.1);
+            font-weight: 600;
+            font-size: 14px
+        }
+
+        .stage-name {
+            text-align: center;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--ink);
+            margin-bottom: 6px
+        }
+
+        .target-box {
+            padding: 8px 12px;
+            border-radius: 12px;
+            background: rgba(255,255,255,.04);
+            border: 1px solid rgba(255,255,255,.08);
+            font-weight: 600
+        }
+
+        .substat {
+            font-size: 12px;
+            color: var(--ink-dim)
+        }
+
+        .oval {
+            width: 180px;
+            height: 240px;
+            margin: 14px auto 18px;
+            border: 3px solid rgba(255,255,255,.85);
+            border-radius: 12px;
+            overflow: hidden;
+            background: #111;
+            position: relative;
+            transition: transform .14s ease
+        }
+
+            .oval.dramatic {
+                transform: scale(1.08)
+            }
+
+        .reel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 64px;
+            font-weight: 800;
+            color: var(--ink);
+            transition: transform .08s cubic-bezier(.22,.61,.36,1)
+        }
+
+            .reel div {
+                height: 240px;
+                display: flex;
+                align-items: center;
+                justify-content: center
+            }
+
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 14px 16px;
+            border-radius: 14px;
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: .5px;
+            color: #0f1220;
+            background: linear-gradient(180deg,var(--accent),#5e86ff);
+            border: none;
+            cursor: pointer;
+            transition: transform .08s ease,filter .2s ease,opacity .2s ease
+        }
+
+            .btn:hover {
+                filter: brightness(1.05)
+            }
+
+            .btn:active {
+                transform: translateY(1px)
+            }
+
+            .btn[disabled] {
+                opacity: .5;
+                cursor: not-allowed
+            }
+
+        .prob {
+            text-align: center;
+            color: var(--ink-dim);
+            font-size: 15px;
+            margin-bottom: 14px
+        }
+
+        .msg {
+            margin-top: 14px;
+            text-align: center;
+            min-height: 28px;
+            font-weight: 600
+        }
+
+            .msg.ok {
+                color: var(--ok)
+            }
+
+            .msg.bad {
+                color: var(--danger)
+            }
+
+        .hidden {
+            display: none
+        }
+
+        .tip {
+            margin-top: 6px;
+            text-align: center;
+            font-size: 12px;
+            color: var(--ink-dim)
+        }
+
+        .nav-prev {
+            position: absolute;
+            bottom: 20px;
+            left: 20px
+        }
+
+        .nav-next {
+            position: absolute;
+            bottom: 20px;
+            right: 20px
+        }
+
+        .nav-center {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%)
+        }
+
+        .nav-btn {
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            background: linear-gradient(180deg,#7aa2ff,#5e86ff);
+            color: #0f1220
+        }
+
+            .nav-btn:disabled {
+                opacity: .5;
+                cursor: not-allowed
+            }
+
+        .fx {
+            pointer-events: none;
+            position: absolute;
+            inset: 0;
+            overflow: hidden
+        }
+
+        .confetti {
+            position: absolute;
+            width: 12px;
+            height: 18px;
+            opacity: .98;
+            animation: confetti-pop 1000ms ease-out forwards;
+            border-radius: 2px
+        }
+
+        @keyframes confetti-pop {
+            0% {
+                transform: translate(0,0) scale(1) rotate(0deg);
+                opacity: 1
+            }
+
+            100% {
+                transform: translate(var(--dx),var(--dy)) scale(1.1) rotate(var(--rot));
+                opacity: 0
+            }
+        }
+
+        .card.shake {
+            animation: rumble 280ms ease-in-out 1
+        }
+
+        @keyframes rumble {
+            0% {
+                transform: translate(0,0)
+            }
+
+            20% {
+                transform: translate(-6px,4px)
+            }
+
+            40% {
+                transform: translate(6px,-4px)
+            }
+
+            60% {
+                transform: translate(-4px,2px)
+            }
+
+            80% {
+                transform: translate(4px,-2px)
+            }
+
+            100% {
+                transform: translate(0,0)
+            }
+        }
+
+        .panic-btn {
+            min-width: 180px;
+            padding: 12px 18px;
+            border-radius: 14px;
+            border: none;
+            font-weight: 800;
+            font-size: 16px;
+            letter-spacing: .5px;
+            color: #fff;
+            background: linear-gradient(180deg,#ff6b6b,#ff3947);
+            box-shadow: 0 10px 24px rgba(255,57,71,.25);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity .35s ease,transform .08s ease;
+            z-index: 5
+        }
+
+            .panic-btn:hover {
+                filter: brightness(1.04)
+            }
+
+            .panic-btn.nav-center:active {
+                transform: translateX(-50%) scale(0.97)
+            }
+
+            .panic-btn.show {
+                opacity: 1;
+                pointer-events: auto
+            }
+        /* 놀림 오버레이 */
+        .taunt-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 1s ease
+        }
+
+        .taunt-box {
+            font-size: 46px;
+            color: #fff;
+            font-weight: 900;
+            text-align: center;
+            text-shadow: 0 0 12px #000,0 0 24px #000;
+        }
+
+        .taunt-overlay.show {
+            opacity: 1;
+            animation: rumble 600ms ease-in-out 1
+        }
+        /* 성공 오버레이 & 성공 플래시 */
+        .success-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 1000ms ease
+        }
+
+            .success-overlay.show {
+                opacity: 1
+            }
+
+        .success-box {
+            max-width: 92%;
+            padding: 18px 26px;
+            border-radius: 16px;
+            background: rgba(0,255,100,.18);
+            backdrop-filter: blur(2px);
+            font-size: clamp(28px,5vw,60px);
+            line-height: 1.25;
+            color: #b8ffcf;
+            font-weight: 900;
+            text-align: center;
+            text-shadow: 0 2px 12px rgba(0,0,0,.5);
+            border: 2px solid rgba(120,255,170,.6)
+        }
+
+        .card.flash-success {
+            animation: greenFlash 900ms ease-out 1
+        }
+
+        @keyframes greenFlash {
+            0% {
+                box-shadow: 0 0 0 rgba(0,255,120,0)
+            }
+
+            15% {
+                box-shadow: 0 0 0 4px rgba(0,255,120,.35),0 0 40px 12px rgba(0,255,120,.25)
+            }
+
+            40% {
+                box-shadow: 0 0 0 3px rgba(0,255,120,.25),0 0 30px 8px rgba(0,255,120,.18)
+            }
+
+            100% {
+                box-shadow: 0 0 0 rgba(0,0,0,0)
+            }
+        }
+        /* 스킵 확인 모달(단일) */
+        .skip-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity .3s ease
+        }
+
+            .skip-overlay.show {
+                opacity: 1;
+                pointer-events: auto
+            }
+
+        .skip-box {
+            background: #222;
+            padding: 18px 22px;
+            border-radius: 14px;
+            max-width: 90%;
+            text-align: center;
+            color: #fff;
+            font-size: 16px;
+            font-weight: 800
+        }
+
+        .skip-actions {
+            margin-top: 12px;
+            display: flex;
+            gap: 12px;
+            justify-content: center
+        }
+
+            .skip-actions button {
+                padding: 8px 14px;
+                border-radius: 10px;
+                border: none;
+                font-weight: 800;
+                cursor: pointer
+            }
+
+        .skip-yes {
+            background: #4caf50;
+            color: #fff
+        }
+
+        .skip-no {
+            background: #f44336;
+            color: #fff
+        }
+        /* 스킵 칭호(무지개 빛) */
+        .skip-title {
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            z-index: 12;
+            font-weight: 900;
+            font-size: 14px;
+            letter-spacing: .2px;
+            padding: 6px 10px;
+            border-radius: 12px;
+            background: rgba(0,0,0,.25);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255,255,255,.15);
+            background-image: linear-gradient(90deg,#ff5b5b,#ffbe3d,#ffe84d,#64f38c,#47c2ff,#b084ff,#ff5bcb);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            color: transparent;
+            animation: huerainbow 6s linear infinite, glowPulse 2.4s ease-in-out infinite
+        }
+
+        @keyframes huerainbow {
+            0% {
+                filter: hue-rotate(0deg)
+            }
+
+            100% {
+                filter: hue-rotate(360deg)
+            }
+        }
+
+        @keyframes glowPulse {
+            0%,100% {
+                box-shadow: 0 0 0 rgba(255,255,255,0.0)
+            }
+
+            50% {
+                box-shadow: 0 0 28px rgba(126,255,203,.25)
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="card" id="card">
+            <button id="debugEndingBtn" style="position:absolute;top:10px;right:10px;
+              width:40px;height:40px;opacity:0;cursor:pointer;z-index:50;">
+                            엔딩
+                        </button>
+
+            <div id="skipTitle" class="skip-title hidden">쌉에겐</div>
+            <div class="stage-name" id="stageName">스테이지 이름</div>
+            <div class="top">
+                <div class="stack">
+                    <div id="stageBadge" class="stage-badge">스테이지 1</div>
+                    <div id="attemptsStat" class="substat">시도: 0</div>
+                </div>
+                <div class="stack right">
+                    <div class="target-box">목표 숫자: <span id="targetVal">10</span></div>
+                    <div id="avgAttemptsStat" class="substat">성공 평균 시도: -</div>
+                </div>
+            </div>
+            <div id="oval" class="oval">
+                <div id="reel" class="reel"><div>0</div></div>
+            </div>
+            <div id="fx" class="fx"></div>
+            <!-- 스킵 확인 모달 하나만 -->
+            <div id="skipConfirm" class="skip-overlay">
+                <div class="skip-box">
+                    <div id="skipMsg">정말 다음스테이지로 스킵하려는 쌉에겐녀,쌉에겐남 같은 짓을 하실껀가요?</div>
+                    <div class="skip-actions">
+                        <button id="skipYes" class="skip-yes">예</button>
+                        <button id="skipNo" class="skip-no">아니오</button>
+                    </div>
+                </div>
+            </div>
+            <div id="tauntOverlay" class="taunt-overlay"><div id="tauntBox" class="taunt-box"></div></div>
+            <div id="successOverlay" class="success-overlay"><div id="successBox" class="success-box">성공!</div></div>
+            <button id="panicBtn" class="panic-btn nav-center">다시하기</button>
+            <button id="startBtn" class="btn">시작</button>
+            <div class="prob">증가 확률: <span id="probVal">50</span>%</div>
+            <div id="msg" class="msg"></div>
+            <div id="tip" class="tip">Tip. 레몬 하나엔 정확히 레몬 하나만큼의 비타민 C가 들어가있다.</div>
+            <div class="row">
+                <button id="restartBtn" class="btn hidden" style="background:linear-gradient(180deg,#50e3c2,#42c7a9);">처음부터</button>
+            </div>
+            <div class="nav-prev">
+                <button id="prevStageBtn" class="nav-btn">◀ 이전</button>
+            </div>
+            <div class="nav-next">
+                <button id="nextStageBtn" class="nav-btn">다음 ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function triggerSkipFlash(){
+        // 전체 화면 흰색 오버레이
+        try{
+            const f = document.createElement('div');
+            f.className = 'skip-flash';
+            document.body.appendChild(f);
+            setTimeout(()=>{ try{ f.remove(); }catch(_){}} , 520);
+        }catch(_){/* noop */}
+        // 카드 글로우
+        try{
+            $card.classList.add('flash-skip');
+            setTimeout(()=> $card.classList.remove('flash-skip'), 640);
+        }catch(_){/* noop */}
+        }
+        (function () {
+            'use strict';
+
+            const STAGES = [
+                { target: 1, p: 0.50, name: '튜토리얼' },
+                { target: 3, p: 0.69, name: '369' },
+                { target: 4, p: 0.66, name: '불길한 수' },
+                { target: 7, p: 0.77, name: '행운의 7' },
+                { target: 8, p: 0.88, name: '팔팔' },
+                { target: 9, p: 0.79, name: '업사이드다운' },
+                { target: 4, p: 0.86, name: '사랑의 숫자 486' },
+                { target: 4, p: 0.44, name: '죽음의 숫자' },
+                { target: 24, p: 0.96, name: '많이오르는 숫자' },
+                { target: 100, p: 0.99, name: '보스' }
+            ];
+
+            const BASE_MS = 80;
+            const SLOW_MS = 600;
+
+            let stageIndex = 0;
+            let current = 0;
+            let running = false;
+            let timer = null;
+            let panicShown = false;
+            let attempts = 0;
+            let hasSkipTitle = false;
+
+            const tips = [
+                '레몬 하나엔 정확히 레몬 하나만큼의 비타민 C가 들어가있다.',
+                '사실 바나나는 나무가 아니라 거대한 풀이다.',
+                '펭귄은 무릎이 있다.',
+                '초콜릿은 한때 화폐로 쓰였다.',
+                '지구는 완벽한 구가 아니라 살짝 납작하다.',
+                '철새는 매 철마다 이동한다',
+                '제가 어제 소고기를 먹었는데요 알고보니 그 소가 시속 100/km로 달리는거에요 지금부터 제가 따라해볼게요 잘들어봐요? "으으으으으으으으음메".',
+                '응애.',
+                '이 게임을 하는게 팁을 보는것보다 더 쓸때없다 생각합니다.',
+                '팁 볼 시간에 한번더 시도하세요.',
+                '고양이에 콧자국은 지문같이 고유하다.',
+                '해달은 본인만에 애착돌을 가지고 다닌다.',
+                '여우는 개과지만 고양이 같은 눈을 가졌다.'
+            ];
+            const taunts = [
+                '저는 이거 한번만에 클리어했는데…',
+                '혹시 지금 실패하신 건가요?',
+                '오늘 차 조심하셔야 할듯하네요.',
+                '이 정도도 못하시다니 😏',
+                '실패가 습관이 되진 않았겠죠?',
+                'ㅋ',
+                '아우~',
+                '컷!',
+                'ez gg',
+                '더 연습하세요~'
+            ];
+
+            const $card = document.getElementById('card');
+            const $stageBadge = document.getElementById('stageBadge');
+            const $stageName = document.getElementById('stageName');
+            const $targetVal = document.getElementById('targetVal');
+            const $probVal = document.getElementById('probVal');
+            const $ovalEl = document.getElementById('oval');
+            const $reel = document.getElementById('reel');
+            const $startBtn = document.getElementById('startBtn');
+            const $restartBtn = document.getElementById('restartBtn');
+            const $msg = document.getElementById('msg');
+            const $prevStageBtn = document.getElementById('prevStageBtn');
+            const $nextStageBtn = document.getElementById('nextStageBtn');
+            const $fx = document.getElementById('fx');
+            const $panicBtn = document.getElementById('panicBtn');
+            const $tip = document.getElementById('tip');
+            const $attemptsStat = document.getElementById('attemptsStat');
+            const $avgAttemptsStat = document.getElementById('avgAttemptsStat');
+            const $tauntOverlay = document.getElementById('tauntOverlay');
+            const $tauntBox = document.getElementById('tauntBox');
+            const $successOverlay = document.getElementById('successOverlay');
+            const $successBox = document.getElementById('successBox');
+            const $skip = document.getElementById('skipConfirm');
+            const $skipYes = document.getElementById('skipYes');
+            const $skipNo = document.getElementById('skipNo');
+            const $skipTitle = document.getElementById('skipTitle');
+
+            const clamp01 = (x) => Math.max(0, Math.min(0.9999, x));
+            const setMsg = (text, type) => { $msg.className = 'msg' + (type ? (' ' + type) : ''); $msg.textContent = text || ''; };
+            const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
+            const showPanic = (show) => { if (!$panicBtn) return; $panicBtn.classList.toggle('show', !!show); };
+            const setRandomTip = () => { $tip.textContent = 'Tip. ' + tips[Math.floor(Math.random() * tips.length)]; };
+            const pickTaunt = () => taunts[Math.floor(Math.random() * taunts.length)];
+
+            function normP(raw) { let p = Number(raw); if (isNaN(p)) p = 0; if (p > 1) p = p / 100; return clamp01(p); }
+            function updateNavButtons() {
+                $prevStageBtn.disabled = (stageIndex === 0);
+                // 마지막 스테이지에서도 스킵을 위해 '다음' 버튼은 항상 활성화
+                $nextStageBtn.disabled = false;
+            }
+            function updateAttemptUI() { $attemptsStat.textContent = `시도: ${attempts}`; }
+            function updateAvgUI() {
+                const { target } = STAGES[stageIndex];
+                const p = normP(STAGES[stageIndex].p);
+                const prob = Math.pow(p, target) * (1 - p);
+                if (prob <= 0) { $avgAttemptsStat.textContent = '성공 평균 시도: -'; return; }
+                const expected = Math.round(1 / prob);
+                const probPercent = (prob * 100).toFixed(2);
+                const expectedTxt = expected.toLocaleString('ko-KR');
+                $avgAttemptsStat.textContent = `성공 평균 시도: 약 ${expectedTxt}번째 (성공 확률 ${probPercent}%)`;
+            }
+            function updateSkipTitle() { if ($skipTitle) $skipTitle.classList.toggle('hidden', !hasSkipTitle); }
+            function resetReel() {
+                $reel.innerHTML = '<div>0</div>';
+                $reel.style.transform = 'translateY(0)';
+                $reel.style.transition = `transform ${BASE_MS / 1000}s cubic-bezier(.22,.61,.36,1)`;
+                $ovalEl.classList.remove('dramatic');
+            }
+            function loadStage(i, opts = { resetAttempts: true }){
+            if (i < 0) i = 0;
+            if (i >= STAGES.length) i = STAGES.length-1;
+            stageIndex = i;
+
+            const st = STAGES[stageIndex];
+            current = 0;
+            running = false;
+            panicShown = false;
+            clearTimer();
+
+            // attempts 리셋은 옵션에 따라
+            if (opts.resetAttempts) {
+                attempts = 0;
+            }
+            updateAttemptUI();
+            updateAvgUI();
+
+            $stageBadge.textContent = `스테이지 ${stageIndex+1}/${STAGES.length}`;
+            $stageName.textContent = st.name || '';
+            $targetVal.textContent = String(st.target);
+            $probVal.textContent = String(Math.round(normP(st.p)*100));
+
+            resetReel();
+            showPanic(false);
+            $startBtn.disabled = false;
+            $restartBtn.classList.add('hidden');
+            hideTaunt();
+            $successOverlay.classList.remove('show');
+            setMsg('시작을 누르면 자동 진행됩니다 (중단 불가).');
+            setRandomTip();
+            updateNavButtons();
+            updateSkipTitle();
+            }
+            function animateNumber(num) {
+                const div = document.createElement('div');
+                div.textContent = String(num);
+                $reel.appendChild(div);
+                const total = $reel.children.length;
+                const offset = -(total - 1) * 240;
+                $reel.style.transform = `translateY(${offset}px)`;
+            }
+            function dramaticOneTick() {
+                $ovalEl.classList.add('dramatic');
+                $reel.style.transition = `transform ${SLOW_MS / 1000}s cubic-bezier(.22,.61,.36,1)`;
+                setTimeout(() => {
+                    $ovalEl.classList.remove('dramatic');
+                    $reel.style.transition = `transform ${BASE_MS / 1000}s cubic-bezier(.22,.61,.36,1)`;
+                }, SLOW_MS + 20);
+            }
+            function celebrate() {
+                const centerBurst = 80;
+                const cx = 0.5, cy = 0.42;
+                for (let i = 0; i < centerBurst; i++) {
+                    const c = document.createElement('div');
+                    c.className = 'confetti';
+                    c.style.left = (cx * 100) + '%';
+                    c.style.top = (cy * 100) + '%';
+                    const theta = Math.random() * Math.PI * 2;
+                    const r = 140 + Math.random() * 160;
+                    const dx = Math.cos(theta) * r;
+                    const dy = Math.sin(theta) * r;
+                    const rot = (Math.random() * 720 - 360) + 'deg';
+                    c.style.setProperty('--dx', dx + 'px');
+                    c.style.setProperty('--dy', dy + 'px');
+                    c.style.setProperty('--rot', rot);
+                    c.style.background = `hsl(${Math.floor(Math.random() * 360)}, 90%, ${55 + Math.random() * 20}%)`;
+                    $fx.appendChild(c);
+                    setTimeout(() => c.remove(), 1200);
+                }
+                const borderBurst = 120;
+                for (let i = 0; i < borderBurst; i++) {
+                    const c = document.createElement('div');
+                    c.className = 'confetti';
+                    const side = Math.floor(Math.random() * 4);
+                    const pos = Math.random();
+                    let left, top, dx = 0, dy = 0;
+                    const r = 180 + Math.random() * 240;
+                    if (side === 0) { left = pos * 100; top = 0; dy = r; }
+                    else if (side === 1) { left = 100; top = pos * 100; dx = -r; }
+                    else if (side === 2) { left = pos * 100; top = 100; dy = -r; }
+                    else { left = 0; top = pos * 100; dx = r; }
+                    c.style.left = left + '%';
+                    c.style.top = top + '%';
+                    const rot = (Math.random() * 720 - 360) + 'deg';
+                    c.style.setProperty('--dx', dx + 'px');
+                    c.style.setProperty('--dy', dy + 'px');
+                    c.style.setProperty('--rot', rot);
+                    c.style.background = `hsl(${Math.floor(Math.random() * 360)}, 90%, ${55 + Math.random() * 20}%)`;
+                    $fx.appendChild(c);
+                    setTimeout(() => c.remove(), 1200);
+                }
+                if (navigator.vibrate) navigator.vibrate(120);
+                $card.classList.add('shake', 'flash-success');
+                setTimeout(() => $card.classList.remove('shake'), 650);
+                setTimeout(() => $card.classList.remove('flash-success'), 920);
+                if ($successOverlay) {
+                    $successBox.textContent = '성공!';
+                    $successOverlay.classList.add('show');
+                    setTimeout(() => $successOverlay.classList.remove('show'), 1600);
+                }
+            }
+
+            let tauntTimer = null;
+            function showTaunt(text) {
+                if (!text) return;
+                if (tauntTimer) {
+                    clearTimeout(tauntTimer);
+                    tauntTimer = null;
+                }
+                $tauntBox.textContent = text;
+                $tauntOverlay.classList.add('show');
+                $card.classList.add('shake');
+                setTimeout(() => $card.classList.remove('shake'), 620);
+                tauntTimer = setTimeout(() => {
+                    $tauntOverlay.classList.remove('show');
+                    tauntTimer = setTimeout(() => {
+                        $tauntBox.textContent = '';
+                        tauntTimer = null;
+                    }, 1000);
+                }, 1400);
+            }
+            function hideTaunt() {
+                if (tauntTimer) {
+                    clearTimeout(tauntTimer);
+                    tauntTimer = null;
+                }
+                $tauntOverlay.classList.remove('show');
+                $tauntBox.textContent = '';
+                $card.classList.remove('shake');
+            }
+
+            function step() {
+                function triggerSkipFlash(){
+                // 화면 전체 흰색 오버레이
+                try{
+                    const f = document.createElement('div');
+                    f.className = 'skip-flash';
+                    document.body.appendChild(f);
+                    setTimeout(()=>{ try{ f.remove(); }catch(_){}} , 520);
+                }catch(_){/* noop */}
+                // 카드 글로우
+                try{
+                    $card.classList.add('flash-skip');
+                    setTimeout(()=> $card.classList.remove('flash-skip'), 640);
+                }catch(_){/* noop */}
+                }
+                if (!running) return;
+                const { target } = STAGES[stageIndex];
+                const p = normP(STAGES[stageIndex].p);
+                const success = Math.random() < p;
+                if (success) {
+                    const nextVal = current + 1;
+                    if (nextVal === target) dramaticOneTick();
+                    current = nextVal;
+                    animateNumber(current);
+                    if (!panicShown && current >= target + 10) {
+                        showPanic(true);
+                        panicShown = true;
+                    }
+                    const delay = (nextVal === target) ? SLOW_MS : BASE_MS;
+                    timer = setTimeout(step, delay);
+                    return;
+                }
+                running = false;
+                if (current === STAGES[stageIndex].target) {
+                    celebrate();
+                    setMsg('성공! 다음 스테이지로 이동합니다.', 'ok');
+                    $startBtn.disabled = true;
+                    const next = stageIndex + 1;
+                    if (next < STAGES.length) setTimeout(() => loadStage(next), 900);
+                    else setTimeout(() => endGame('normal'), 900);
+                } else {
+                    setMsg('실패! 다시 도전해보세요.', 'bad');
+                    showTaunt(pickTaunt());
+                    $startBtn.disabled = false;
+                }
+            }
+
+            function startGame() {
+                if (running) return;
+                showPanic(false);
+                panicShown = false;
+                hideTaunt();
+                if (current !== 0) {
+                    resetReel();
+                    current = 0;
+                    setRandomTip();
+                }
+                attempts += 1;
+                updateAttemptUI();
+                running = true;
+                clearTimer();
+                $startBtn.disabled = true;
+                setMsg('진행 중… 실패가 나오면 즉시 종료됩니다.');
+                step();
+            }
+
+            function endGame(mode) {
+                const title = '당신은 성공한!';
+                const sub = (mode === 'skip') ? '하지만 쌉 에겐인!!' : '당신은 매우 훌륭하다!';
+                if ($successOverlay) {
+                    const titleHTML = `<span class="ending-title">${title}</span>`;
+                    const subClass = (mode === 'skip') ? 'ending-sub skip' : 'ending-sub';
+                    $successBox.innerHTML = `${titleHTML}<br><span class="${subClass}">${sub}</span>`;
+                    $successOverlay.classList.add('show');
+                }
+                setMsg('엔딩! 모든 스테이지를 클리어했습니다 🎉', 'ok');
+                $startBtn.disabled = true;
+                $restartBtn.classList.remove('hidden');
+            }
+
+            function restartAll() {
+                // 모든 상태 초기화
+                hasSkipTitle = false;           // 칭호 초기화
+                updateSkipTitle();              // 칭호 배지 숨김
+                closeSkip();                    // 스킵 모달 닫기(열려있을 수 있음)
+                if (running) {                   // 진행 중이면 중단
+                    running = false;
+                    clearTimer();
+                }
+                stageIndex = 0;                 // 스테이지 처음으로
+                loadStage(0);                   // UI/수치 전부 초기화
+                setMsg('새 게임을 시작합니다.');
+            }
+            function prevStage() { if (stageIndex > 0) loadStage(stageIndex - 1); }
+            function nextStage() {
+                if (stageIndex < STAGES.length - 1) {
+                    loadStage(stageIndex + 1);
+                } else {
+                    endGame(hasSkipTitle ? 'skip' : 'normal');
+                }
+            }
+
+            function openSkip(){
+            // 진행 중이어도 스킵을 위해 즉시 정지
+            if (running){
+                running = false;
+                clearTimer();
+            }
+
+            hideTaunt();
+
+            if (hasSkipTitle) {
+                // 칭호 보유 시: 확인 없이 바로 스킵 처리
+                if (typeof triggerSkipFlash === 'function') triggerSkipFlash();
+                nextStage(); // 마지막 스테이지면 nextStage() 내부에서 엔딩 진입
+                return;
+            }
+
+            // 칭호 없으면 모달 띄워서 확인
+            $skip.classList.add('show');
+            }
+            function closeSkip() { $skip.classList.remove('show'); }
+
+            if ($skip) {
+                $skip.addEventListener('click', (e) => { if (e.target === $skip) closeSkip(); });
+            }
+            if ($skipYes) {
+                $skipYes.addEventListener('click', () => {
+                    // 스킵 확정 시 칭호 부여
+                    hasSkipTitle = true;
+                    updateSkipTitle();
+                    closeSkip();
+                    triggerSkipFlash();
+                    // 마지막 스테이지에서도 스킵으로 바로 엔딩 진입
+                    if (stageIndex >= STAGES.length - 1) {
+                        endGame('skip');
+                    } else {
+                        nextStage();
+                    }
+                });
+            }
+            if ($skipNo) { $skipNo.addEventListener('click', closeSkip); }
+
+            $startBtn.addEventListener('click', startGame);
+            $restartBtn.addEventListener('click', restartAll);
+            $prevStageBtn.addEventListener('click', prevStage);
+            $nextStageBtn.addEventListener('click', openSkip);
+            const $debugEndingBtn = document.getElementById('debugEndingBtn');
+            if ($debugEndingBtn) {
+                $debugEndingBtn.addEventListener('click', () => {
+                    // 바로 엔딩 호출 (스킵 칭호 여부에 따라 분기)
+                    endGame(hasSkipTitle ? 'skip' : 'normal');
+                });
+            }
+
+
+            if ($panicBtn){
+            $panicBtn.addEventListener('click', ()=>{
+                if (running){ running = false; clearTimer(); }
+                loadStage(stageIndex, { resetAttempts: false });
+            });
+            }
+
+            loadStage(0);
+        })();
+    </script>
+</body>
+</html>
+
